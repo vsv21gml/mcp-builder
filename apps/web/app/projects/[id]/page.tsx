@@ -1,23 +1,10 @@
 ﻿"use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Anchor,
-  Badge,
-  Button,
-  Card,
-  Divider,
-  Group,
-  Modal,
-  ScrollArea,
-  Stack,
-  Tabs,
-  Text,
-  Textarea,
-  Title
-} from "@mantine/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Anchor, Badge, Button, Card, Divider, Group, Modal, ScrollArea, Stack, Tabs, Text, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { ProjectCode } from "@mcp-builder/contracts";
 import {
@@ -30,6 +17,8 @@ import {
   listSnapshots,
   sampleGithubFiles
 } from "../../lib/api";
+
+const MonacoEditor = dynamic(() => import("@monaco-editor/react"), { ssr: false });
 
 const formatDate = (value?: string) => (value ? new Date(value).toLocaleString() : "");
 
@@ -100,6 +89,14 @@ export default function ProjectDetailPage() {
 
   const selectedFiles = useMemo(() => files, [files]);
 
+  const handleFileChange = (index: number, next?: string) => {
+    setFiles((prev) => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], content: next ?? "" };
+      return updated;
+    });
+  };
+
   return (
     <Stack gap="md">
       <Group justify="space-between" align="flex-start">
@@ -136,20 +133,33 @@ export default function ProjectDetailPage() {
         </Group>
         <Stack gap="xs">
           {selectedFiles.map((file, idx) => (
-            <Textarea
-              key={`${file.path}-${idx}`}
-              label={file.path}
-              minRows={8}
-              value={file.content}
-              onChange={(e) => {
-                const updated = [...files];
-                updated[idx] = { ...file, content: e.currentTarget.value };
-                setFiles(updated);
-              }}
-            />
+            <Stack key={`${file.path}-${idx}`} gap={6}>
+              <Group justify="space-between" align="center">
+                <Text fw={600}>{file.path}</Text>
+                <Badge variant="light" color="gray" size="xs">
+                  GitHub MCP 샘플
+                </Badge>
+              </Group>
+              <Card withBorder padding={0} radius="md" style={{ overflow: "hidden" }}>
+                <MonacoEditor
+                  height="240px"
+                  language={file.path.endsWith(".ts") ? "typescript" : "json"}
+                  theme="vs"
+                  value={file.content}
+                  options={{
+                    minimap: { enabled: false },
+                    fontSize: 13,
+                    lineNumbers: "on",
+                    wordWrap: "on",
+                    scrollBeyondLastLine: false
+                  }}
+                  onChange={(val) => handleFileChange(idx, val || "")}
+                />
+              </Card>
+            </Stack>
           ))}
           <Text size="xs" c="dimmed">
-            런타임: node · 엔트리: src/index.ts (GitHub MCP 샘플)
+            런타임: node · 엔트리: src/index.ts (고정)
           </Text>
         </Stack>
       </Card>
@@ -165,11 +175,11 @@ export default function ProjectDetailPage() {
             <Group justify="space-between" mb="sm">
               <Title order={5}>배포</Title>
               <Badge color="green" variant="light">
-                실험용 모의 워커
+                실험용 워커
               </Badge>
             </Group>
             <Divider my="sm" />
-            <ScrollArea h={420} type="hover">
+            <ScrollArea h="52vh" type="hover">
               <Stack gap="xs">
                 {deployments.map((dep: any) => (
                   <Card
@@ -177,7 +187,7 @@ export default function ProjectDetailPage() {
                     withBorder
                     padding="sm"
                     radius="md"
-                    style={{ borderColor: activeDeployment?.id === dep.id ? "#5c7cfa" : undefined }}
+                    style={{ borderColor: activeDeployment?.id === dep.id ? "#5c7cfa" : undefined, cursor: "pointer" }}
                     onClick={() => {
                       setActiveDeploymentId(dep.id);
                       setLogModalOpen(true);
@@ -229,7 +239,7 @@ export default function ProjectDetailPage() {
               </Badge>
             </Group>
             <Divider my="sm" />
-            <ScrollArea h={420} type="hover">
+            <ScrollArea h="52vh" type="hover">
               <Stack gap="xs">
                 {snapshots.map((snap: any) => (
                   <Card key={snap.id} withBorder padding="sm" radius="md">
@@ -323,3 +333,4 @@ export default function ProjectDetailPage() {
     </Stack>
   );
 }
+

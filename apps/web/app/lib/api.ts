@@ -106,40 +106,36 @@ export async function listRuntimeDeployments(projectId: string) {
   return body.data;
 }
 
-const githubEntry = `import type { IncomingMessage, ServerResponse } from "http";
-
-const GITHUB_TOKEN = process.env.GITHUB_TOKEN || "";
-
-async function gh(path: string) {
-  if (!GITHUB_TOKEN) throw new Error("GITHUB_TOKEN이 필요합니다");
-  const res = await fetch("https://api.github.com" + path, {
-    headers: {
-      Authorization: "Bearer " + GITHUB_TOKEN,
-      "User-Agent": "mcp-github",
-      Accept: "application/vnd.github+json"
-    }
-  });
-  if (!res.ok) throw new Error("GitHub API 오류: " + res.status);
-  return res.json();
-}
-
-export const handle = async (req: IncomingMessage, res: ServerResponse) => {
-  const url = new URL(req.url || "/", "http://localhost");
-  if (url.pathname === "/repos") {
-    const user = url.searchParams.get("user") || "octocat";
-    const data = await gh("/users/" + user + "/repos");
-    return data.map((r: any) => ({ name: r.name, private: r.private, url: r.html_url }));
-  }
-  if (url.pathname === "/issues") {
-    const owner = url.searchParams.get("owner");
-    const repo = url.searchParams.get("repo");
-    if (!owner || !repo) throw new Error("owner, repo가 필요합니다");
-    const data = await gh("/repos/" + owner + "/" + repo + "/issues");
-    return data.map((i: any) => ({ title: i.title, number: i.number, state: i.state, url: i.html_url }));
-  }
-  return { ok: true, message: "GitHub MCP server ready" };
-};
-`;
+const githubEntry = "" +
+"const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';\n" +
+"async function gh(path) {\n" +
+"  if (!GITHUB_TOKEN) throw new Error('GITHUB_TOKEN이 필요합니다');\n" +
+"  const res = await fetch('https://api.github.com' + path, {\n" +
+"    headers: {\n" +
+"      Authorization: 'Bearer ' + GITHUB_TOKEN,\n" +
+"      'User-Agent': 'mcp-github',\n" +
+"      Accept: 'application/vnd.github+json'\n" +
+"    }\n" +
+"  });\n" +
+"  if (!res.ok) throw new Error('GitHub API 오류: ' + res.status);\n" +
+"  return res.json();\n" +
+"}\n" +
+"export const handle = async (req, res) => {\n" +
+"  const url = new URL(req.url || '/', 'http://localhost');\n" +
+"  if (url.pathname === '/repos') {\n" +
+"    const user = url.searchParams.get('user') || 'octocat';\n" +
+"    const data = await gh('/users/' + user + '/repos');\n" +
+"    return data.map(r => ({ name: r.name, private: r.private, url: r.html_url }));\n" +
+"  }\n" +
+"  if (url.pathname === '/issues') {\n" +
+"    const owner = url.searchParams.get('owner');\n" +
+"    const repo = url.searchParams.get('repo');\n" +
+"    if (!owner || !repo) throw new Error('owner, repo가 필요합니다');\n" +
+"    const data = await gh('/repos/' + owner + '/' + repo + '/issues');\n" +
+"    return data.map(i => ({ title: i.title, number: i.number, state: i.state, url: i.html_url }));\n" +
+"  }\n" +
+"  return { ok: true, message: 'GitHub MCP server ready' };\n" +
+"};\n";
 
 export const sampleGithubFiles: ProjectCodeFile[] = [
   { path: "src/index.ts", content: githubEntry },
