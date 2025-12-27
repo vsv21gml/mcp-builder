@@ -1,0 +1,25 @@
+{
+  "name": "mcp-builder",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "npm@10.8.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "start": "turbo start",
+    "codex": "codex sandbox_mode=danger-full-access, approval_policy=on-request, network_access=enabled -a never"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.3",
+    "typescript": "^5.5.4"
+  },
+  "engines": {
+    "npm": ">=9.0.0",
+    "node": ">=18"
+  }
+}

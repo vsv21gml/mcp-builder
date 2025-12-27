@@ -1,0 +1,59 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeploymentStatus {
+  pending
+  building
+  deploying
+  active
+  failed
+}
+
+model Project {
+  id          String           @id @default(uuid())
+  name        String
+  description String?
+  status      DeploymentStatus @default(pending)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  codeSnapshots CodeSnapshot[]
+  deployments   Deployment[]
+}
+
+model CodeSnapshot {
+  id         String   @id @default(uuid())
+  projectId  String
+  runtime    String
+  entryPoint String
+  files      Json
+  createdAt  DateTime @default(now())
+
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deployments Deployment[]
+}
+
+model Deployment {
+  id          String           @id @default(uuid())
+  projectId   String
+  snapshotId  String
+  status      DeploymentStatus @default(pending)
+  endpointUrl String?
+  buildLogs   String?
+  error       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  project  Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  snapshot CodeSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([snapshotId])
+}
