@@ -12,7 +12,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   async enableShutdownHooks(app: INestApplication) {
-    this.$on("beforeExit", async () => {
+    // Casting because generated Prisma types in this skeleton may omit the beforeExit event
+    (this as any).$on?.("beforeExit", async () => {
       await app.close();
     });
   }

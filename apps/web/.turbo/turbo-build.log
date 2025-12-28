@@ -1,0 +1,33 @@
+
+> @mcp-builder/web@0.1.0 build
+> next build
+
+  ▲ Next.js 14.2.35
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/6) ...
+   Generating static pages (1/6) 
+   Generating static pages (2/6) 
+   Generating static pages (4/6) 
+ ✓ Generating static pages (6/6)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                              Size     First Load JS
+┌ ○ /                                    159 B           256 kB
+├ ○ /_not-found                          876 B          88.4 kB
+├ ○ /deployments                         1.56 kB         247 kB
+├ ○ /projects                            2.62 kB         162 kB
+└ ƒ /projects/[id]                       4.96 kB         154 kB
++ First Load JS shared by all            87.5 kB
+  ├ chunks/1dd3208c-91e8cdc5821731db.js  53.6 kB
+  ├ chunks/528-8abb96f384e69808.js       31.9 kB
+  └ other shared chunks (total)          2 kB
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

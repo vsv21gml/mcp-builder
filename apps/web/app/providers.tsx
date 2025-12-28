@@ -10,10 +10,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <MantineProvider withGlobalStyles withNormalizeCSS>
+      <MantineProvider>
         <Notifications position="bottom-right" />
         {children}
       </MantineProvider>
     </QueryClientProvider>
   );
 }
+

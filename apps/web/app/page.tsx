@@ -35,14 +35,6 @@ export default function HomePage() {
                 </Button>
               </Group>
             </div>
-            <Card withBorder radius="lg" padding="lg" shadow="sm" className="card-glow">
-              <Title order={4}>바로 가기</Title>
-              <Group mt="sm">
-                <Button component={Link} href="/projects" variant="light" color="violet">
-                  프로젝트 목록
-                </Button>
-              </Group>
-            </Card>
           </Stack>
         </Container>
       </div>

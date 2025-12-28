@@ -1,4 +1,4 @@
-﻿import { Anchor, Badge, Button, Card, Group, Stack, Text, Title } from "@mantine/core";
+﻿import { Badge, Button, Card, Group, Stack, Text, Title } from "@mantine/core";
 
 export default function DeploymentsPage() {
   return (
@@ -28,10 +28,11 @@ export default function DeploymentsPage() {
             Runtime API Stub
           </Badge>
         </Group>
-        <Button mt="md" component={Anchor} href="/projects" variant="light" color="violet">
+        <Button mt="md" component="a" href="/projects" variant="light" color="violet">
           프로젝트로 이동
         </Button>
       </Card>
     </Stack>
   );
 }
+

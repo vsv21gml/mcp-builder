@@ -49,7 +49,7 @@ export default function ProjectsListPage() {
   const projectRows = (projects ?? []).map((project) => (
     <Table.Tr key={project.id}>
       <Table.Td>
-        <Button component={Link} href={`/projects/${project.id}`} variant="subtle" color="dark" compact>
+        <Button component={Link} href={`/projects/${project.id}`} variant="subtle" color="dark" size="sm">
           {project.name}
         </Button>
       </Table.Td>
@@ -130,3 +130,4 @@ export default function ProjectsListPage() {
     </Stack>
   );
 }
+

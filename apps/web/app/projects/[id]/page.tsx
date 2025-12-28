@@ -1,10 +1,10 @@
 ﻿"use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Anchor, Badge, Button, Card, Divider, Group, Modal, ScrollArea, Stack, Tabs, Text, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Card, Divider, Grid, Group, Modal, ScrollArea, Stack, Tabs, Text, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { ProjectCode } from "@mcp-builder/contracts";
 import {
@@ -27,9 +27,12 @@ export default function ProjectDetailPage() {
   const projectId = params?.id;
   const queryClient = useQueryClient();
   const [files, setFiles] = useState(sampleGithubFiles);
+  const [selectedFilePath, setSelectedFilePath] = useState(sampleGithubFiles[0]?.path ?? "");
   const [activeDeploymentId, setActiveDeploymentId] = useState<string | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<string | null>("deployments");
   const [logModalOpen, setLogModalOpen] = useState(false);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | undefined>(undefined);
+  const [initialFilesLoaded, setInitialFilesLoaded] = useState(false);
 
   const projectQuery = useQuery({ queryKey: ["project", projectId], queryFn: () => getProject(projectId!), enabled: !!projectId });
   const snapshotsQuery = useQuery({
@@ -49,7 +52,7 @@ export default function ProjectDetailPage() {
       if (!projectId) throw new Error("프로젝트를 찾을 수 없습니다");
       const payload: ProjectCode = { projectId, files, runtime: "node", entryPoint: "src/index.ts" } as ProjectCode;
       const snap = await createSnapshot(projectId, payload);
-      notifications.show({ title: "코드 스냅샷", message: `snapshot ${snap.id}`, color: "teal" });
+      notifications.show({ title: "스냅샷", message: `snapshot ${snap.id}`, color: "teal" });
       queryClient.invalidateQueries({ queryKey: ["snapshots", projectId] });
       return snap;
     }
@@ -60,7 +63,7 @@ export default function ProjectDetailPage() {
       if (!projectId) throw new Error("프로젝트를 찾을 수 없습니다");
       const snap = await snapshotMutation.mutateAsync();
       const dep = await createDeployment(projectId, snap.id);
-      notifications.show({ title: "배포 큐", message: dep.id, color: "violet" });
+      notifications.show({ title: "배포", message: dep.id, color: "violet" });
       queryClient.invalidateQueries({ queryKey: ["deployments", projectId] });
     }
   });
@@ -86,16 +89,77 @@ export default function ProjectDetailPage() {
   const deployments = deploymentsQuery.data ?? [];
   const activeDeployment = deployments.find((d: any) => d.id === activeDeploymentId) || deployments[0];
   const snapshots = snapshotsQuery.data ?? [];
-
-  const selectedFiles = useMemo(() => files, [files]);
-
-  const handleFileChange = (index: number, next?: string) => {
-    setFiles((prev) => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], content: next ?? "" };
-      return updated;
+  const selectedSnapshot = snapshots.find((snap: any) => snap.id === selectedSnapshotId);
+  const latestSnapshot = useMemo(() => {
+    if (!snapshots.length) return undefined;
+    const ordered = [...snapshots].sort((a: any, b: any) => {
+      const aTime = new Date(a?.createdAt ?? 0).getTime();
+      const bTime = new Date(b?.createdAt ?? 0).getTime();
+      return bTime - aTime;
     });
+    return ordered[0];
+  }, [snapshots]);
+
+  const normalizeFiles = (incoming: any): { path: string; content: string }[] => {
+    if (Array.isArray(incoming)) return incoming as any;
+    return Object.entries(incoming || {}).map(([path, content]) => ({ path, content: String(content) }));
   };
+
+  const setFilesAndSelect = (incoming: any) => {
+    const normalized = normalizeFiles(incoming);
+    setFiles(normalized);
+    setSelectedFilePath(normalized[0]?.path ?? "");
+  };
+
+  useEffect(() => {
+    if (initialFilesLoaded) return;
+    if (!snapshotsQuery.isFetched) return;
+
+    if (latestSnapshot?.files) {
+      setFilesAndSelect(latestSnapshot.files as any);
+    } else {
+      setFilesAndSelect(sampleGithubFiles);
+    }
+    setInitialFilesLoaded(true);
+  }, [initialFilesLoaded, snapshotsQuery.isFetched, latestSnapshot]);
+
+  useEffect(() => {
+    if (!snapshots.length) {
+      setSelectedSnapshotId(undefined);
+      return;
+    }
+    if (!selectedSnapshotId || !snapshots.some((s: any) => s.id === selectedSnapshotId)) {
+      setSelectedSnapshotId(snapshots[0].id);
+    }
+  }, [snapshots, selectedSnapshotId]);
+
+  useEffect(() => {
+    if (!selectedFilePath || !files.some((f) => f.path === selectedFilePath)) {
+      setSelectedFilePath(files[0]?.path ?? "");
+    }
+  }, [files, selectedFilePath]);
+
+  const handleFileChange = (path: string, next?: string) => {
+    setFiles((prev) => prev.map((file) => (file.path === path ? { ...file, content: next ?? "" } : file)));
+  };
+
+  const handleLoadSnapshot = () => {
+    if (!selectedSnapshot) return;
+    setFilesAndSelect(selectedSnapshot.files as any);
+    notifications.show({ title: "스냅샷 로드", message: `v${selectedSnapshot.version ?? ""} (${selectedSnapshot.id})`, color: "teal" });
+  };
+
+  const handleDeleteSnapshot = () => {
+    if (!selectedSnapshot) return;
+    deleteSnapshotMutation.mutate(selectedSnapshot.id);
+  };
+
+  const handleDeleteDeployment = () => {
+    if (!activeDeployment) return;
+    deleteDeploymentMutation.mutate(activeDeployment.id);
+  };
+
+  const selectedFile = useMemo(() => files.find((f) => f.path === selectedFilePath), [files, selectedFilePath]);
 
   return (
     <Stack gap="md">
@@ -114,184 +178,205 @@ export default function ProjectDetailPage() {
             </Badge>
           </Group>
         </div>
-        <Group>
-          <Button color="grape" variant="light" onClick={() => snapshotMutation.mutate()} loading={snapshotMutation.isPending}>
-            코드 스냅샷
-          </Button>
-          <Button color="violet" onClick={() => deployMutation.mutate()} loading={deployMutation.isPending}>
-            배포 트리거
-          </Button>
-        </Group>
       </Group>
 
-      <Card withBorder radius="lg" p="md" shadow="sm">
-        <Group justify="space-between" align="center" mb="sm">
-          <Title order={5}>코드 편집</Title>
-          <Button variant="light" onClick={() => setFiles(sampleGithubFiles)}>
-            리셋
-          </Button>
-        </Group>
-        <Stack gap="xs">
-          {selectedFiles.map((file, idx) => (
-            <Stack key={`${file.path}-${idx}`} gap={6}>
-              <Group justify="space-between" align="center">
-                <Text fw={600}>{file.path}</Text>
-                <Badge variant="light" color="gray" size="xs">
-                  GitHub MCP 샘플
-                </Badge>
+      <Grid columns={10} gutter="md">
+        <Grid.Col span={{ base: 10, lg: 8 }}>
+          <Card withBorder radius="lg" p="md" shadow="sm" flex="column">
+            <Group justify="space-between" align="center" mb="sm">
+              <Title order={5}>코드 편집</Title>
+              <Group gap="xs">
+                <Button variant="light" onClick={() => setFilesAndSelect(sampleGithubFiles)}>
+                  리셋
+                </Button>
+                <Button color="grape" variant="light" onClick={() => snapshotMutation.mutate()} loading={snapshotMutation.isPending}>
+                  스냅샷
+                </Button>
+                <Button color="violet" onClick={() => deployMutation.mutate()} loading={deployMutation.isPending}>
+                  배포
+                </Button>
               </Group>
-              <Card withBorder padding={0} radius="md" style={{ overflow: "hidden" }}>
-                <MonacoEditor
-                  height="240px"
-                  language={file.path.endsWith(".ts") ? "typescript" : "json"}
-                  theme="vs"
-                  value={file.content}
-                  options={{
-                    minimap: { enabled: false },
-                    fontSize: 13,
-                    lineNumbers: "on",
-                    wordWrap: "on",
-                    scrollBeyondLastLine: false
-                  }}
-                  onChange={(val) => handleFileChange(idx, val || "")}
-                />
-              </Card>
-            </Stack>
-          ))}
-          <Text size="xs" c="dimmed">
-            런타임: node · 엔트리: src/index.ts (고정)
-          </Text>
-        </Stack>
-      </Card>
-
-      <Card withBorder radius="lg" p="md" shadow="sm">
-        <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false} variant="pills">
-          <Tabs.List>
-            <Tabs.Tab value="deployments">배포</Tabs.Tab>
-            <Tabs.Tab value="snapshots">스냅샷</Tabs.Tab>
-          </Tabs.List>
-
-          <Tabs.Panel value="deployments" mt="md">
-            <Group justify="space-between" mb="sm">
-              <Title order={5}>배포</Title>
-              <Badge color="green" variant="light">
-                실험용 워커
-              </Badge>
             </Group>
-            <Divider my="sm" />
-            <ScrollArea h="52vh" type="hover">
-              <Stack gap="xs">
-                {deployments.map((dep: any) => (
-                  <Card
-                    key={dep.id}
-                    withBorder
-                    padding="sm"
-                    radius="md"
-                    style={{ borderColor: activeDeployment?.id === dep.id ? "#5c7cfa" : undefined, cursor: "pointer" }}
-                    onClick={() => {
-                      setActiveDeploymentId(dep.id);
-                      setLogModalOpen(true);
-                    }}
-                  >
-                    <Group justify="space-between" align="flex-start">
-                      <div>
-                        <Group gap="xs" align="center">
-                          <Badge color="violet" variant="light">
-                            v{dep.version ?? 1}
-                          </Badge>
-                          <Text size="xs" c="dimmed">
-                            {formatDate(dep.createdAt)}
-                          </Text>
-                        </Group>
-                        <Text size="sm" fw={600} mt={4}>
-                          {dep.status}
-                        </Text>
-                        <Text size="xs" c="dimmed">
-                          {dep.id}
-                        </Text>
-                        {dep.endpointUrl && (
-                          <Anchor href={dep.endpointUrl} target="_blank" size="xs" c="blue.3">
-                            {dep.endpointUrl}
-                          </Anchor>
-                        )}
-                      </div>
-                      <Badge size="sm" variant="light" color={dep.status === "active" ? "green" : "gray"}>
-                        {dep.status}
-                      </Badge>
-                    </Group>
-                    {dep.buildLogs && (
-                      <Text size="xs" c="dimmed" mt={4} lineClamp={2} style={{ whiteSpace: "pre-wrap" }}>
-                        {dep.buildLogs}
+            <Group align="flex-start" gap="md">
+                  <Card withBorder radius="md" p="xs" w={220}>
+                    <Stack gap="xs">
+                      {files.map((file) => (
+                        <Button
+                          key={file.path}
+                          size="xs"
+                          variant={selectedFilePath === file.path ? "light" : "subtle"}
+                          fullWidth
+                          justify="flex-start"
+                          onClick={() => setSelectedFilePath(file.path)}
+                        >
+                          {file.path}
+                        </Button>
+                      ))}
+                    </Stack>
+                  </Card>
+                  {selectedFile ? (
+                    <Card withBorder padding={0} radius="md" style={{ overflowY: "auto" }}>
+                      <MonacoEditor
+                        width='60vw'
+                        height="80vh"
+                        language={selectedFile.path.endsWith(".ts") ? "typescript" : "json"}
+                        theme="vs"
+                        value={selectedFile.content}
+                        options={{
+                          minimap: { enabled: false },
+                          fontSize: 13,
+                          lineNumbers: "on",
+                          wordWrap: "on",
+                          scrollBeyondLastLine: false
+                        }}
+                        onChange={(val) => handleFileChange(selectedFile.path, val || "")}
+                      />
+                    </Card>
+                  ) : (
+                    <Card withBorder radius="md" p="md">
+                      <Text size="sm" c="dimmed">
+                        파일이 없습니다.
                       </Text>
-                    )}
-                  </Card>
-                ))}
-                {!deployments.length && <Text size="sm" c="dimmed">아직 배포가 없습니다.</Text>}
-              </Stack>
-            </ScrollArea>
-          </Tabs.Panel>
-
-          <Tabs.Panel value="snapshots" mt="md">
-            <Group justify="space-between" mb="sm">
-              <Title order={5}>스냅샷</Title>
-              <Badge color="blue" variant="light">
-                {snapshots.length}개
-              </Badge>
+                    </Card>
+                  )}
+                  <Text size="xs" c="dimmed">
+                    런타임: node · 엔트리: src/index.ts (고정)
+                  </Text>
             </Group>
-            <Divider my="sm" />
-            <ScrollArea h="52vh" type="hover">
-              <Stack gap="xs">
-                {snapshots.map((snap: any) => (
-                  <Card key={snap.id} withBorder padding="sm" radius="md">
-                    <Group justify="space-between" align="flex-start">
-                      <div>
-                        <Group gap="xs" align="center">
-                          <Badge color="indigo" variant="light">
-                            v{snap.version ?? 1}
-                          </Badge>
-                          <Text size="xs" c="dimmed">
-                            {snap.createdAt ? new Date(snap.createdAt).toLocaleString() : ""}
-                          </Text>
-                        </Group>
-                        <Text size="sm" fw={600} mt={4}>
-                          {snap.runtime} | {snap.entryPoint}
-                        </Text>
-                        <Text size="xs" c="dimmed">
-                          {snap.id}
-                        </Text>
-                      </div>
-                      <Group gap="xs">
-                        <Button
-                          size="xs"
-                          variant="light"
-                          color="teal"
-                          onClick={() => {
-                            setFiles(snap.files as any);
-                            notifications.show({ title: "스냅샷 로드", message: `v${snap.version ?? ""} (${snap.id})`, color: "teal" });
-                          }}
-                        >
-                          불러오기
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="light"
-                          color="red"
-                          onClick={() => deleteSnapshotMutation.mutate(snap.id)}
-                        >
-                          삭제
-                        </Button>
-                      </Group>
-                    </Group>
-                  </Card>
-                ))}
-                {!snapshots.length && <Text size="sm" c="dimmed">아직 스냅샷이 없습니다.</Text>}
-              </Stack>
-            </ScrollArea>
-          </Tabs.Panel>
-        </Tabs>
-      </Card>
+          </Card>
+        </Grid.Col>
 
-      <Modal opened={logModalOpen} onClose={() => setLogModalOpen(false)} title="배포 로그" size="lg" centered>
+        <Grid.Col span={{ base: 10, lg: 2 }}>
+          <Card withBorder radius="lg" p="md" shadow="sm">
+            <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false} variant="pills">
+              <Tabs.List>
+                <Tabs.Tab value="deployments">배포</Tabs.Tab>
+                <Tabs.Tab value="snapshots">스냅샷</Tabs.Tab>
+              </Tabs.List>
+
+              <Tabs.Panel value="deployments" mt="md">
+                <Group justify="space-between" mb="sm" align="center">
+                  <Group gap="xs" align="center">
+                    <Title order={5}>배포</Title>
+                    <Badge color="green" variant="light">
+                      {deployments.length}개
+                    </Badge>
+                  </Group>
+                  <Button
+                    size="xs"
+                    color="red"
+                    variant="light"
+                    onClick={handleDeleteDeployment}
+                    disabled={!activeDeployment}
+                    loading={deleteDeploymentMutation.isPending}
+                  >
+                    삭제
+                  </Button>
+                </Group>
+                <Divider my="sm" />
+                <ScrollArea h="calc(80vh - 28px)" type="hover">
+                  <Stack gap="xs">
+                    {deployments.map((dep: any) => (
+                      <Card
+                        key={dep.id}
+                        withBorder
+                        padding="sm"
+                        radius="md"
+                        style={{ borderColor: activeDeployment?.id === dep.id ? "#5c7cfa" : undefined, cursor: "pointer" }}
+                        onClick={() => {
+                          setActiveDeploymentId(dep.id);
+                          setLogModalOpen(true);
+                        }}
+                      >
+                        <Group justify="space-between" align="center">
+                          <Group gap="xs" align="center">
+                            <Badge color="violet" variant="light">
+                              v{dep.version ?? 1}
+                            </Badge>
+                            <Text size="xs" c="dimmed">
+                              {formatDate(dep.createdAt)}
+                            </Text>
+                          </Group>
+                          <Badge size="sm" variant="light" color={dep.status === "active" ? "green" : "gray"}>
+                            {dep.status}
+                          </Badge>
+                        </Group>
+                      </Card>
+                    ))}
+                    {!deployments.length && <Text size="sm" c="dimmed">아직 배포가 없습니다.</Text>}
+                  </Stack>
+                </ScrollArea>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="snapshots" mt="md">
+                <Group justify="space-between" mb="sm" align="center">
+                  <Group gap="xs" align="center">
+                    <Title order={5}>스냅샷</Title>
+                    <Badge color="blue" variant="light">
+                      {snapshots.length}개
+                    </Badge>
+                  </Group>
+                  <Group gap="xs">
+                    <Button size="xs" variant="light" color="teal" onClick={handleLoadSnapshot} disabled={!selectedSnapshot}>
+                      불러오기
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="light"
+                      color="red"
+                      onClick={handleDeleteSnapshot}
+                      disabled={!selectedSnapshot}
+                      loading={deleteSnapshotMutation.isPending}
+                    >
+                      삭제
+                    </Button>
+                  </Group>
+                </Group>
+                <Divider my="sm" />
+                <ScrollArea h="52vh" type="hover">
+                  <Stack gap="xs">
+                    {snapshots.map((snap: any) => (
+                      <Card
+                        key={snap.id}
+                        withBorder
+                        padding="sm"
+                        radius="md"
+                        style={{ borderColor: selectedSnapshotId === snap.id ? "#5c7cfa" : undefined, cursor: "pointer" }}
+                        onClick={() => setSelectedSnapshotId(snap.id)}
+                      >
+                        <Group justify="space-between" align="flex-start">
+                          <div>
+                            <Group gap="xs" align="center">
+                              <Badge color="indigo" variant="light">
+                                v{snap.version ?? 1}
+                              </Badge>
+                              <Text size="xs" c="dimmed">
+                                {snap.createdAt ? new Date(snap.createdAt).toLocaleString() : ""}
+                              </Text>
+                            </Group>
+                            <Text size="sm" fw={600} mt={4}>
+                              {snap.runtime} | {snap.entryPoint}
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                              {snap.id}
+                            </Text>
+                          </div>
+                          <Badge size="sm" variant="light" color={selectedSnapshotId === snap.id ? "violet" : "gray"}>
+                            선택
+                          </Badge>
+                        </Group>
+                      </Card>
+                    ))}
+                    {!snapshots.length && <Text size="sm" c="dimmed">아직 스냅샷이 없습니다.</Text>}
+                  </Stack>
+                </ScrollArea>
+              </Tabs.Panel>
+            </Tabs>
+          </Card>
+        </Grid.Col>
+      </Grid>
+
+      <Modal opened={logModalOpen} onClose={() => setLogModalOpen(false)} title="배포 로그" size="xl" centered>
         {activeDeployment ? (
           <Stack>
             <Group justify="space-between" align="flex-start">
@@ -316,11 +401,8 @@ export default function ProjectDetailPage() {
                   </Anchor>
                 )}
               </div>
-              <Button size="xs" color="red" variant="light" onClick={() => deleteDeploymentMutation.mutate(activeDeployment.id)}>
-                배포 삭제
-              </Button>
             </Group>
-            <Card withBorder padding="sm" radius="md">
+            <Card withBorder padding="sm" radius="md" style={{ maxHeight: "70vh", minHeight: "320px", overflowY: "auto" }}>
               <Text size="xs" c="dimmed" style={{ whiteSpace: "pre-wrap" }}>
                 {activeDeployment.buildLogs || "로그 없음"}
               </Text>
@@ -333,4 +415,3 @@ export default function ProjectDetailPage() {
     </Stack>
   );
 }
-
